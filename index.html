@@ -1,0 +1,604 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ArduPilot AP_InertialSensor 코드 분석 보고서</title>
+  <style>
+    :root {
+      --bg: #07111f;
+      --panel: #0d1b2d;
+      --panel-2: #11243a;
+      --text: #e7eef8;
+      --muted: #aab9cc;
+      --line: #29405a;
+      --cyan: #42d3ff;
+      --green: #56d98b;
+      --amber: #ffca68;
+      --red: #ff7b83;
+      --blue: #7ba7ff;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      color: var(--text);
+      background:
+        radial-gradient(circle at 10% 0%, rgba(66, 211, 255, .10), transparent 28rem),
+        radial-gradient(circle at 100% 12%, rgba(123, 167, 255, .10), transparent 32rem),
+        var(--bg);
+      font: 15px/1.68 "Segoe UI", "Malgun Gothic", sans-serif;
+    }
+    a { color: var(--cyan); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    code {
+      padding: .15rem .35rem;
+      border: 1px solid rgba(66, 211, 255, .18);
+      border-radius: 5px;
+      color: #c9f3ff;
+      background: rgba(66, 211, 255, .08);
+      font-family: Consolas, "Cascadia Code", monospace;
+    }
+    header {
+      padding: 64px max(24px, calc((100vw - 1120px) / 2)) 48px;
+      border-bottom: 1px solid var(--line);
+    }
+    .eyebrow {
+      color: var(--cyan);
+      font-size: .78rem;
+      font-weight: 800;
+      letter-spacing: .18em;
+      text-transform: uppercase;
+    }
+    h1 {
+      max-width: 900px;
+      margin: 10px 0 14px;
+      font-size: clamp(2rem, 5vw, 4.1rem);
+      line-height: 1.08;
+      letter-spacing: -.045em;
+    }
+    .lead { max-width: 860px; color: var(--muted); font-size: 1.08rem; }
+    .meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 9px;
+      margin-top: 24px;
+    }
+    .chip {
+      padding: 7px 11px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      color: #d8e5f5;
+      background: rgba(13, 27, 45, .78);
+      font-size: .82rem;
+    }
+    main {
+      display: grid;
+      grid-template-columns: 230px minmax(0, 1fr);
+      gap: 34px;
+      max-width: 1170px;
+      margin: 0 auto;
+      padding: 38px 24px 80px;
+    }
+    nav {
+      position: sticky;
+      top: 22px;
+      align-self: start;
+      padding: 18px;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      background: rgba(13, 27, 45, .78);
+      backdrop-filter: blur(8px);
+    }
+    nav strong { display: block; margin-bottom: 9px; }
+    nav a { display: block; padding: 5px 0; color: var(--muted); font-size: .88rem; }
+    section { scroll-margin-top: 20px; margin-bottom: 30px; }
+    h2 {
+      margin: 0 0 14px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--line);
+      font-size: 1.65rem;
+      letter-spacing: -.02em;
+    }
+    h3 { margin: 20px 0 8px; color: #dce9fa; font-size: 1.08rem; }
+    p { margin: 8px 0; }
+    ul, ol { padding-left: 23px; }
+    li + li { margin-top: 5px; }
+    .card, .callout {
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      background: linear-gradient(180deg, rgba(17, 36, 58, .94), rgba(13, 27, 45, .94));
+    }
+    .card { padding: 20px; }
+    .callout {
+      padding: 16px 18px;
+      margin: 15px 0;
+      border-left: 4px solid var(--cyan);
+    }
+    .callout.warning { border-left-color: var(--amber); }
+    .callout.danger { border-left-color: var(--red); }
+    .callout.success { border-left-color: var(--green); }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+    .metric {
+      padding: 18px;
+      border: 1px solid var(--line);
+      border-radius: 13px;
+      background: rgba(17, 36, 58, .78);
+    }
+    .metric .value { display: block; color: var(--cyan); font-size: 1.75rem; font-weight: 800; }
+    .metric .label { color: var(--muted); font-size: .82rem; }
+    .flow {
+      display: grid;
+      gap: 8px;
+      margin: 18px 0;
+      counter-reset: step;
+    }
+    .flow .step {
+      position: relative;
+      padding: 15px 16px 15px 54px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: rgba(17, 36, 58, .68);
+    }
+    .flow .step::before {
+      counter-increment: step;
+      content: counter(step);
+      position: absolute;
+      left: 15px;
+      top: 14px;
+      width: 25px;
+      height: 25px;
+      display: grid;
+      place-items: center;
+      border-radius: 50%;
+      color: #05101c;
+      background: var(--cyan);
+      font-weight: 900;
+    }
+    table {
+      width: 100%;
+      margin: 14px 0;
+      border-collapse: collapse;
+      font-size: .9rem;
+    }
+    th, td {
+      padding: 10px 11px;
+      border: 1px solid var(--line);
+      vertical-align: top;
+      text-align: left;
+    }
+    th { color: #d8e8fa; background: rgba(66, 211, 255, .09); }
+    tr:nth-child(even) td { background: rgba(255, 255, 255, .018); }
+    .status {
+      display: inline-block;
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-size: .75rem;
+      font-weight: 800;
+    }
+    .good { color: #06160d; background: var(--green); }
+    .watch { color: #251700; background: var(--amber); }
+    .risk { color: #2a0609; background: var(--red); }
+    .source-list code { overflow-wrap: anywhere; }
+    .muted { color: var(--muted); }
+    details {
+      margin: 10px 0;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: rgba(13, 27, 45, .7);
+    }
+    summary { padding: 13px 15px; cursor: pointer; font-weight: 700; }
+    details > div { padding: 0 15px 15px; }
+    footer {
+      max-width: 1170px;
+      margin: 0 auto;
+      padding: 24px 24px 50px;
+      border-top: 1px solid var(--line);
+      color: var(--muted);
+      font-size: .84rem;
+    }
+    @media (max-width: 850px) {
+      main { grid-template-columns: 1fr; }
+      nav { position: static; }
+      .grid-2, .grid-3 { grid-template-columns: 1fr; }
+    }
+    @media print {
+      :root { --bg: #fff; --panel: #fff; --panel-2: #f4f7fb; --text: #18202a; --muted: #52606e; --line: #cbd5e1; }
+      body { background: #fff; color: var(--text); }
+      header { padding-top: 25px; }
+      main { display: block; padding-top: 20px; }
+      nav { display: none; }
+      .card, .metric, .callout, details { break-inside: avoid; background: #fff; }
+      a { color: #076f91; }
+      code { color: #12324a; background: #edf5f8; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="eyebrow">ArduPilot source audit</div>
+    <h1>AP_InertialSensor<br>코드 분석 보고서</h1>
+    <p class="lead">
+      자이로·가속도 센서의 하드웨어 추상화, 비동기 샘플 수집, 보정, 필터링,
+      건강성 평가, 이중화 선택 및 AHRS/EKF 전달 경로를 소스 수준에서 분석한 보고서입니다.
+    </p>
+    <div class="meta">
+      <span class="chip">분석 일시: 2026-12-22</span>
+      <span class="chip">분석 대상: ArduPilot master</span>
+      <span class="chip">Commit: 216d3b646955</span>
+      <span class="chip">범위: libraries/AP_InertialSensor + 주요 소비자</span>
+    </div>
+  </header>
+
+  <main>
+    <nav aria-label="목차">
+      <strong>목차</strong>
+      <a href="#summary">1. 핵심 요약</a>
+      <a href="#scope">2. 범위와 구성</a>
+      <a href="#architecture">3. 아키텍처</a>
+      <a href="#startup">4. 초기화 흐름</a>
+      <a href="#runtime">5. 런타임 데이터 경로</a>
+      <a href="#processing">6. 보정과 신호 처리</a>
+      <a href="#reliability">7. 이중화와 건강성</a>
+      <a href="#integration">8. 외부 통합</a>
+      <a href="#parameters">9. 주요 파라미터</a>
+      <a href="#findings">10. 검토 결과</a>
+      <a href="#testplan">11. 검증 계획</a>
+      <a href="#sources">12. 소스 증적</a>
+    </nav>
+
+    <article>
+      <section id="summary">
+        <h2>1. 핵심 요약</h2>
+        <div class="grid-3">
+          <div class="metric"><span class="value">17</span><span class="label">재귀 하위 모듈 확인</span></div>
+          <div class="metric"><span class="value">3+</span><span class="label">기본 최대 IMU 인스턴스</span></div>
+          <div class="metric"><span class="value">24</span><span class="label">AP_InertialSensor* C++ 구현 파일</span></div>
+        </div>
+        <div class="callout success">
+          <strong>종합 판단:</strong> <code>AP_InertialSensor</code>는 센서별 드라이버를
+          프론트엔드에서 분리하고, 원시 샘플을 보정·회전·적분·필터링한 뒤 공통 SI 단위
+          인터페이스로 내보내는 명확한 2계층 구조입니다. 다중 IMU 이중화, 센서별 보정,
+          비동기 버퍼링과 AHRS/EKF 연동을 한 모듈에 안정적으로 집약하고 있습니다.
+        </div>
+        <ul>
+          <li>공개 API의 목적은 "기체 축에 정렬되고 SI 단위로 표현된 gyro/accel 측정값" 제공입니다.</li>
+          <li>백엔드는 센서 버스·FIFO·레지스터 작업을 담당하고, 프론트엔드는 공통 인덱스·상태·파라미터를 관리합니다.</li>
+          <li>자이로는 <strong>delta angle</strong>, 가속도는 <strong>delta velocity</strong>까지 생성해 자세 추정기의 시간 적분 품질을 높입니다.</li>
+          <li>100 µs 초과 샘플 간격은 적분기를 초기화하고, 필터 이상값은 이전 유효 출력으로 복구하는 방어 로직이 있습니다.</li>
+          <li>가장 중요한 유지보수 포인트는 <strong>인덱스 매핑, 센서 교체 시 ID/보정 무결성, 타이밍, 백엔드와 프론트엔드 스레드 경계</strong>입니다.</li>
+        </ul>
+      </section>
+
+      <section id="scope">
+        <h2>2. 분석 범위와 구성</h2>
+        <div class="grid-2">
+          <div class="card">
+            <h3>핵심 파일</h3>
+            <ul>
+              <li><code>AP_InertialSensor.h/.cpp</code>: 프론트엔드, 초기화, 등록, 공개 API</li>
+              <li><code>AP_InertialSensor_Backend.h/.cpp</code>: 공통 드라이버 계약과 샘플 처리</li>
+              <li><code>AP_InertialSensor_Params.*</code>: 인스턴스별 파라미터</li>
+              <li><code>AP_InertialSensor_tempcal.*</code>: 온도 보정</li>
+              <li><code>AP_InertialSensor_Logging.cpp</code>: 진동/IMU 로그 처리</li>
+              <li><code>FastRateBuffer.*</code>, <code>BatchSampler.*</code>: 고속 샘플링/수집</li>
+            </ul>
+          </div>
+          <div class="card">
+            <h3>지원 드라이버 계열</h3>
+            <p>Invensense v1/v2/v3, ADIS1647x, ADIS16607, BMI055/088/160/270,
+              LSM9DS0/LS1, LSM6DSV, ASM330, L3G4200D, SCHA63T, FPGA/SCH16T,
+              ExternalAHRS, SITL 및 NONE 백엔드가 정의되어 있습니다.</p>
+            <p class="muted">실제 탐색 대상은 보드 <code>hwdef</code>와 빌드 설정에 따라 달라집니다.</p>
+          </div>
+        </div>
+      </section>
+
+      <section id="architecture">
+        <h2>3. 아키텍처</h2>
+        <div class="card">
+          <pre style="overflow:auto;margin:0;color:#dceeff"><code>
+센서 칩 / SIM / External AHRS
+        │
+        ▼
+ AP_InertialSensor_* Backend
+  - SPI/I2C/UART/FIFO
+  - chip detect/start
+  - raw → eng unit
+        │ register gyro/accel
+        ▼
+ AP_InertialSensor Frontend
+  - sensor orientation → body frame
+  - scale/offset/temperature correction
+  - delta angle / delta velocity
+  - notch + LPF + fast sample
+  - health/redundancy/parameter state
+        │
+        ▼
+ AP_Scheduler wait_for_sample / update
+        │
+        ├── AP_AHRS / DCM
+        ├── NavEKF2 / NavEKF3
+        ├── rate control / flowhold / system ID
+        ├── MAVLink / logging / vibration
+        └── companion / IMU serial output
+          </code></pre>
+        </div>
+        <h3>책임 분리</h3>
+        <table>
+          <thead><tr><th>계층</th><th>주요 책임</th><th>공유 상태 접근</th></tr></thead>
+          <tbody>
+            <tr><td>프론트엔드</td><td>인스턴스 할당, 파라미터, 초기화, 건강성, 기본 선택, 타이밍</td><td>외부 호출자에게 공개된 배열·getter</td></tr>
+            <tr><td>백엔드 공통</td><td>회전/보정, 적분, 필터, 로그, publish/update 계약</td><td><code>HAL_Semaphore</code>로 프론트엔드 버퍼 보호</td></tr>
+            <tr><td>센서 드라이버</td><td>장치 탐색, 통신, FIFO 디코딩, 샘플률 설정</td><td>일반적으로 타이머/스레드 callback에서 누적</td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section id="startup">
+        <h2>4. 초기화 흐름</h2>
+        <div class="flow">
+          <div class="step"><strong>생성자:</strong> 싱글톤 보장, 파라미터 기본값 생성, 진동 필터 초기화, 가속도 캘리브레이션 클라이언트 등록.</div>
+          <div class="step"><strong><code>init(loop_rate)</code>:</strong> 루프 주기/최대 지연 한도 설정, notch 파라미터 초기화.</div>
+          <div class="step"><strong>백엔드 탐색:</strong> 보드 설정과 <code>INS_ENABLE_MASK</code>에 따라 SITL/ExternalAHRS/센서 드라이버 probe를 순차 실행.</div>
+          <div class="step"><strong>인스턴스 등록:</strong> 각 backend가 gyro/accel을 등록하고 센서 ID·raw rate를 프론트엔드에 기록.</div>
+          <div class="step"><strong>백엔드 start:</strong> 센서 설정 후 polling callback, IRQ/FIFO 또는 센서 스레드 시작.</div>
+          <div class="step"><strong>자이로 캘리브레이션:</strong> <code>INS_GYR_CAL</code> 설정에 따라 정지 상태에서 bias를 추정하고 영구 저장.</div>
+          <div class="step"><strong>필터/로깅 준비:</strong> notch 수 검증·할당, FFT 버퍼, batch sampler 및 온도 캘리브레이션 상태를 준비.</div>
+        </div>
+        <div class="callout warning">
+          <strong>실패 정책:</strong> 센서가 1개도 탐색되지 않으면 기본 구성에서는 보드
+          configuration error 경로로 진입합니다. 허용 빌드 옵션에서는 센서 없음 substitute 또는
+          제한된 동작 구성을 사용할 수 있습니다. 안전이 중요한 차량에서는 빌드 시
+          <code>AP_INERTIALSENSOR_ALLOW_NO_SENSORS</code> 값을 반드시 검증해야 합니다.
+        </div>
+      </section>
+
+      <section id="runtime">
+        <h2>5. 런타임 데이터 경로</h2>
+        <div class="flow">
+          <div class="step"><strong>하드웨어/시뮬레이션 수집:</strong> 백엔드가 raw gyro/accel 또는 delta-angle/delta-velocity를 읽습니다.</div>
+          <div class="step"><strong>좌표 변환:</strong> 칩 장착 회전 <code>_gyro_orientation</code>/<code>_accel_orientation</code>을 적용합니다.</div>
+          <div class="step"><strong>보정:</strong> 온도 보정, gyro offset, accel offset/scale을 적용하고 마지막에 board orientation으로 기체 축에 정렬합니다.</div>
+          <div class="step"><strong>빠른 적분:</strong> 샘플 간격 <code>dt</code>를 구해 delta angle 및 delta velocity를 누적합니다. gyro에는 coning 보정이 포함됩니다.</div>
+          <div class="step"><strong>신호 처리:</strong> gyro는 notch → LPF, accel은 LPF를 거치며 NaN/Inf 시 필터 회복을 수행합니다.</div>
+          <div class="step"><strong>신규 데이터 표시:</strong> 백엔드 스레드가 <code>_new_*_data</code>를 세트하면 scheduler가 준비된 샘플을 기다립니다.</div>
+          <div class="step"><strong>프론트엔드 publish:</strong> <code>AP_InertialSensor::update()</code>가 각 backend <code>update()</code>를 호출해 유효 필터 출력·적분 누적값을 공용 버퍼에 발행합니다.</div>
+        </div>
+        <h3>Scheduler와의 관계</h3>
+        <p>
+          <code>AP_Scheduler::loop()</code>는 매 메인 루프 시작 시
+          <code>ins.wait_for_sample()</code>을 호출합니다. <code>wait_for_sample()</code>은
+          목표 주기와 사용 가능한 gyro/accel mask를 비교하며, 초기에 모든 사용 IMU를 기다리되
+          loop 시간의 최대 1/3까지만 대기합니다. 이후에는 최소 1개씩의 gyro/accel 샘플을
+          받아들이고, 응답하지 않는 센서가 다음 루프를 계속 지연시키지 않도록 wait mask를 축소합니다.
+        </p>
+        <div class="callout">
+          <strong>설계상 핵심:</strong> 드라이버가 고속으로 샘플을 누적하는 스레드와
+          제어 루프가 그 결과를 일정 주기로 소비하는 구조입니다. 따라서 필터나 적분기를 수정할 때
+          "샘플 도착 주기", "메인 루프 주기", "적분 구간"의 세 시간축을 구분해야 합니다.
+        </div>
+      </section>
+
+      <section id="processing">
+        <h2>6. 보정과 신호 처리</h2>
+        <table>
+          <thead><tr><th>처리</th><th>구현 내용</th><th>주의점</th></tr></thead>
+          <tbody>
+            <tr>
+              <td>센서 장착 회전</td>
+              <td>센서 축 → 기체 축 변환은 보정 전/후 단계가 항목별로 다릅니다.</td>
+              <td>gyro/accel orientation과 board orientation을 혼동하면 캘리브레이션을 잘못 적용합니다.</td>
+            </tr>
+            <tr>
+              <td>Gyro offset</td>
+              <td>정지 수렴 후 offset 추정 및 저장. startup-only 기본 정책.</td>
+              <td>움직이는 상태에서의 캘리브레이션은 자세 추정기 바이어스를 유발할 수 있습니다.</td>
+            </tr>
+            <tr>
+              <td>Accel 3D calibration</td>
+              <td>각 축 scale/offset과 자세 기반 trim 계산. <code>AP_AccelCal</code> 연계.</td>
+              <td>센서 ID 변경 시 기존 보정값 재사용 여부를 별도 건강성으로 판단합니다.</td>
+            </tr>
+            <tr>
+              <td>온도 보정</td>
+              <td>학습 데이터로 gyro/accel 온도 의존성을 추정하고 보정.</td>
+              <td>큰 프로그램 메모리 구성에서 활성화가 많으며, 캘리브레이션 온도와 현재 온도 관계가 중요합니다.</td>
+            </tr>
+            <tr>
+              <td>Delta angle</td>
+              <td>trapezoidal 적분 + coning compensation.</td>
+              <td>100 ms 이상의 샘플 gap에서 적분기 초기화. EKF/ DCm의 dt 일관성을 유지해야 합니다.</td>
+            </tr>
+            <tr>
+              <td>Delta velocity</td>
+              <td>accel × dt 누적, backend가 직접 delta velocity 제공 가능.</td>
+              <td>IMU 위치 오프셋은 AHRS/EKF 단계에서 lever-arm 보정에 사용됩니다.</td>
+            </tr>
+            <tr>
+              <td>Filter</td>
+              <td>Gyro notch/FFT window/LPF, Accel LPF. primary IMU에만 notch를 기본 적용.</td>
+              <td>필터 rate와 raw rate가 맞지 않으면 latency 또는 aliasing 성능이 저하됩니다.</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section id="reliability">
+        <h2>7. 이중화와 건강성</h2>
+        <div class="grid-2">
+          <div class="card">
+            <h3>기본 선택</h3>
+            <p>업데이트마다 건강하고 <code>USE</code>가 켜진 첫 gyro/accel을
+              <code>_first_usable_*</code>로 선택합니다. 따라서 단일 센서 장애 시 상위 계층의
+              기본 getter가 다른 IMU로 자동 전환될 수 있습니다.</p>
+          </div>
+          <div class="card">
+            <h3>다른 백업 기준</h3>
+            <p>여러 IMU 중 error count가 증가한 센서가 있고, 증가하지 않은 건강한 센서가
+              존재하면 오류 센서를 unhealthy로 만들고 정상 센서를 선호합니다.</p>
+          </div>
+          <div class="card">
+            <h3>일관성 검사</h3>
+            <p>gyro는 각속도 벡터 차이, accel은 가속도 벡터 차이로 primary와 비교합니다.
+              accel의 3번째 IMU는 온도 환경 차이를 감안해 허용 오차가 3배, Z축 차이는 절반
+              가중치가 적용됩니다.</p>
+          </div>
+          <div class="card">
+            <h3>샘플률 사전 검사</h3>
+            <p><code>pre_arm_check_gyro_backend_rate_hz()</code>는 gyro backend rate가
+              제어 loop rate의 1.8배 이상인지 확인합니다. 이는 filtering과 sample availability를
+              위한 사전 무장 안전 검증입니다.</p>
+          </div>
+        </div>
+        <div class="callout warning">
+          <strong>경쟁 조건 방어:</strong> update 시작 시 건강 플래그를 무조건 clear하지 않고,
+          publish 여부가 확인되지 않은 경우에만 unhealthy로 전환합니다. 이는 다른 스레드가
+          잠깐 unhealthy 상태를 관찰하는 윈도우를 줄이기 위한 명시적 설계입니다.
+        </div>
+      </section>
+
+      <section id="integration">
+        <h2>8. 외부 통합 지점</h2>
+        <table>
+          <thead><tr><th>소비자</th><th>사용 데이터</th><th>의미</th></tr></thead>
+          <tbody>
+            <tr><td>AP_AHRS_DCM</td><td>delta angle, delta velocity, gyro/accel</td><td>자세 및 관성 적분</td></tr>
+            <tr><td>NavEKF2 / NavEKF3</td><td>모든 IMU의 delta samples, 위치 offset, bias 제한</td><td>다중 IMU 상태 추정 및 센서 병렬 처리</td></tr>
+            <tr><td>AP_Scheduler</td><td><code>wait_for_sample()</code></td><td>INS 샘플이 메인 제어 루프 타이밍을 동기화</td></tr>
+            <tr><td>AP_Arming</td><td>health, consistency, calibration status</td><td>무장 전 안전 검사</td></tr>
+            <tr><td>GCS_MAVLink</td><td>raw/filtered output, 온도, vibration, clipping</td><td>텔레메트리와 진단</td></tr>
+            <tr><td>AP_DAL</td><td>snapshot of gyro/accel/delta state</td><td>로그 재생과 data abstraction 경계</td></tr>
+            <tr><td>Flight modes / controllers</td><td>filtered gyro/accel</td><td>속도 제어, throw detection, flowhold 등</td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section id="parameters">
+        <h2>9. 주요 파라미터</h2>
+        <table>
+          <thead><tr><th>파라미터</th><th>역할</th><th>운영상 의미</th></tr></thead>
+          <tbody>
+            <tr><td><code>INS*_USE</code></td><td>인스턴스 사용 허용</td><td>건강성과 결합해 선택/대기 대상 결정</td></tr>
+            <tr><td><code>INS_ENABLE_MASK</code></td><td>탐색 백엔드 활성화</td><td>특정 probe/IMU를 시작 단계에서 제외</td></tr>
+            <tr><td><code>INS*_GYROFFS</code></td><td>gyro bias 보정</td><td>부팅 캘리브레이션 결과를 영구 저장</td></tr>
+            <tr><td><code>INS*_ACCOFFS / ACCSCAL</code></td><td>accel 3축 offset/scale</td><td>0 offset/scale 상태는 미보정으로 간주될 수 있음</td></tr>
+            <tr><td><code>INS*_ACC_ID / GYR_ID</code></td><td>센서 유형·버스·인스턴스 식별</td><td>기체에 다른 센서가 들어오면 캘리브레이션 유효성을 무효화</td></tr>
+            <tr><td><code>INS_GYRO_FILTER</code></td><td>gyro low-pass cutoff</td><td>vibration attenuation와 지연 사이 trade-off</td></tr>
+            <tr><td><code>INS_ACCEL_FILTER</code></td><td>accel low-pass cutoff</td><td>진동 noise와 동적 가속도 응답에 영향</td></tr>
+            <tr><td><code>INS_FAST_SAMPLE / GYRO_RATE</code></td><td>고속 센서 샘플링</td><td>필터링/FFT sample rate 및 CPU/버스 부하에 영향</td></tr>
+            <tr><td><code>INS_POS*</code></td><td>accel 위치 오프셋</td><td>회전 기체에서 lever-arm 속도 오차 보정</td></tr>
+            <tr><td><code>INS_HNTCH_*</code></td><td>harmonic notch 설정</td><td>motor/ESC/FFT 기반 진동 제거</td></tr>
+            <tr><td><code>INS_TCAL_*</code></td><td>온도 캘리브레이션</td><td>보드 온도 변화에 따른 bias/scale 보정</td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section id="findings">
+        <h2>10. 검토 결과</h2>
+        <details open>
+          <summary><span class="status good">GOOD</span> 계층 분리와 확장성</summary>
+          <div>
+            <p>센서 드라이버는 공통 frontend로만 연결되고, 센서 추가는 backend subclass와
+              probe/detect wiring에 집중됩니다. 보정·필터·로그·건강성 정책은 공통화되어 중복이 줄어듭니다.</p>
+          </div>
+        </details>
+        <details open>
+          <summary><span class="status good">GOOD</span> 시간 적분 안전장치</summary>
+          <div>
+            <p>FIFO 센서와 timestamp 기반 센서를 구분해 <code>dt</code>를 산출하며,
+              100 ms 초과 gap에서 적분 누적기를 초기화합니다. 반환되는 delta time도
+              scheduler loop의 10배로 제한해 EKF 발산 가능성을 줄입니다.</p>
+          </div>
+        </details>
+        <details open>
+          <summary><span class="status good">GOOD</span> 센서 장애 대응</summary>
+          <div>
+            <p>sample 부재, backend error count, IMU 간 불일치, calibration ID mismatch를
+              서로 다른 신호로 다룹니다. scheduler는 결함 센서가 영구적으로 메인 루프를 막지 않도록
+              wait mask를 조정합니다.</p>
+          </div>
+        </details>
+        <details open>
+          <summary><span class="status watch">WATCH</span> 인덱스 불변성 검증</summary>
+          <div>
+            <p>backend index, gyro instance, accel instance가 대체로 같은 순서로 등록되지만
+              이는 모든 드라이버와 ExternalAHRS 조합에서 자동으로 증명되는 것이 아닙니다.
+              새 backend 추가 시 <code>_backend_count</code>, gyro index, accel index를
+              혼용하지 않는지 정적/런타임 테스트가 필요합니다.</p>
+          </div>
+        </details>
+        <details open>
+          <summary><span class="status watch">WATCH</span> 타이밍/락 범위</summary>
+          <div>
+            <p>비동기 샘플 스레드와 main loop가 공용 버퍼를 공유합니다.
+              <code>_sem</code> 보호가 없는 필드 추가는 드물지만 위험한 교차 스레드 버그를 만들 수 있습니다.
+              샘플 처리 경로에 새 상태를 넣을 때 접근 스레드와 lock 범위를 명시해야 합니다.</p>
+          </div>
+        </details>
+        <details open>
+          <summary><span class="status watch">WATCH</span> 보정 상태 전환</summary>
+          <div>
+            <p>gyro/accel 캘리브레이션 중에는 특정 보정 적용을 의도적으로 건너뜁니다.
+              calibration 시작·중단·실패 경로에서 플래그가 모두 복구되는지, 저장 전 센서 ID가
+              올바른지 검증하는 회귀 테스트가 중요합니다.</p>
+          </div>
+        </details>
+        <details open>
+          <summary><span class="status watch">WATCH</span> 필터 구성 복잡도</summary>
+          <div>
+            <p>notch 수는 motor 수, harmonics, composite notch 수, enable-all-IMU 옵션에 따라
+              급격히 증가합니다. 초기화 시 총 필터 수 제한을 검사하지만 RAM·CPU·latency는 보드별
+              부하 테스트로 별도 확인해야 합니다.</p>
+          </div>
+        </details>
+        <div class="callout danger">
+          <strong>주의:</strong> 위 WATCH 항목은 "확정된 결함"이 아니라, 해당 모듈을 수정할 때
+          위험도가 높은 설계 경계입니다. 현재 정적 읽기만으로 백엔드별 하드웨어 시간/중단 특성까지
+          완전히 검증할 수는 없으며, 실제 보드 또는 SITL/HITL 테스트가 필요합니다.
+        </div>
+      </section>
+
+      <section id="testplan">
+        <h2>11. 권장 검증 계획</h2>
+        <ol>
+          <li><strong>SITL 부팅:</strong> gyro/accel 감지 수, ID, raw rate, startup calibration 상태를 확인.</li>
+          <li><strong>샘플 중단 주입:</strong> 하나의 IMU에서 sample 공급을 중지하고 다른 IMU로 1/3 loop delay 이내 선택 전환되는지 검증.</li>
+          <li><strong>샘플 지연 주입:</strong> 100 ms 초과 gap에서 delta accumulators가 재설정되고 dt가 제한되는지 확인.</li>
+          <li><strong>센서 ID 교체:</strong> 저장된 calibration ID와 다른 backend ID에서 gyro/accel calibration health가 실패하는지 검증.</li>
+          <li><strong>필터 경계:</strong> cutoff 0, normal, upper range와 NaN/Inf 입력에서 출력 회복 및 단위 테스트.</li>
+          <li><strong>동시성:</strong> raw backend thread rate를 높인 SITL/실보드에서 race detector 또는 장시간 soak test 수행.</li>
+          <li><strong>Notch 한계:</strong> 모든 IMU enable + 다중 harmonic + composite 설정에서 filter allocation/CPU 부하 확인.</li>
+          <li><strong>연계 확인:</strong> DCM, EKF2/3, AP_DAL 재생 로그에서 delta dt와 position bias 결과를 비교.</li>
+        </ol>
+      </section>
+
+      <section id="sources">
+        <h2>12. 소스 증적</h2>
+        <p class="muted">클릭하면 분석 기준 commit의 GitHub 소스 위치로 이동합니다.</p>
+        <ul class="source-list">
+          <li><a href="https://github.com/ArduPilot/ardupilot/blob/216d3b646955d8b28a9d451c036a42725c1a98b5/libraries/AP_InertialSensor/AP_InertialSensor.h#L74">공개 클래스 정의와 API</a></li>
+          <li><a href="https://github.com/ArduPilot/ardupilot/blob/216d3b646955d8b28a9d451c036a42725c1a98b5/libraries/AP_InertialSensor/AP_InertialSensor.cpp#L749">gyro/accel registration</a></li>
+          <li><a href="https://github.com/ArduPilot/ardupilot/blob/216d3b646955d8b28a9d451c036a42725c1a98b5/libraries/AP_InertialSensor/AP_InertialSensor.cpp#L948">init 및 필터/notch 준비</a></li>
+          <li><a href="https://github.com/ArduPilot/ardupilot/blob/216d3b646955d8b28a9d451c036a42725c1a98b5/libraries/AP_InertialSensor/AP_InertialSensor.cpp#L1133">backend detect macro와 보드별 probe</a></li>
+          <li><a href="https://github.com/ArduPilot/ardupilot/blob/216d3b646955d8b28a9d451c036a42725c1a98b5/libraries/AP_InertialSensor/AP_InertialSensor.cpp#L1935">frontend update 및 redundancy</a></li>
+          <li><a href="https://github.com/ArduPilot/ardupilot/blob/216d3b646955d8b28a9d451c036a42725c1a98b5/libraries/AP_InertialSensor/AP_InertialSensor.cpp#L2047">wait_for_sample 타이밍 정책</a></li>
+          <li><a href="https://github.com/ArduPilot/ardupilot/blob/216d3b646955d8b28a9d451c036a42725c1a98b5/libraries/AP_InertialSensor/AP_InertialSensor_Backend.cpp#L109">accel/gyro 회전·보정</a></li>
+          <li><a href="https://github.com/ArduPilot/ardupilot/blob/216d3b646955d8b28a9d451c036a42725c1a98b5/libraries/AP_InertialSensor/AP_InertialSensor_Backend.cpp#L283">gyro sample, 적분, coning, filter</a></li>
+          <li><a href="https://github.com/ArduPilot/ardupilot/blob/216d3b646955d8b28a9d451c036a42725c1a98b5/libraries/AP_InertialSensor/AP_InertialSensor_Backend.cpp#L543">accel sample, delta velocity, vibration</a></li>
+          <li><a href="https://github.com/ArduPilot/ardupilot/blob/216d3b646955d8b28a9d451c036a42725c1a98b5/libraries/AP_InertialSensor/AP_InertialSensor_Backend.cpp#L797">frontend publish와 filter update</a></li>
+          <li><a href="https://github.com/ArduPilot/ardupilot/blob/216d3b646955d8b28a9d451c036a42725c1a98b5/libraries/AP_InertialSensor/AP_InertialSensor_Params.cpp#L3">IMU 인스턴스 파라미터</a></li>
+          <li><a href="https://github.com/ArduPilot/ardupilot/blob/216d3b646955d8b28a9d451c036a42725c1a98b5/libraries/AP_Scheduler/AP_Scheduler.cpp#L346">scheduler의 INS wait</a></li>
+        </ul>
+      </section>
+    </article>
+  </main>
+
+  <footer>
+    보고서 기준 저장소: <code>C:\Users\User\eclipse-workspace\ardupilot</code><br>
+    기준 commit: <code>216d3b646955d8b28a9d451c036a42725c1a98b5</code><br>
+    이 문서는 다운로드된 소스의 정적 분석 결과이며 실제 하드웨어 성능·실시간성 검증 결과를 대체하지 않습니다.
+  </footer>
+</body>
+</html>
