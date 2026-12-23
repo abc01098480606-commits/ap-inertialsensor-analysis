@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ArduPilot AC_AutoTune 코드 분석 보고서</title>
+  <style>
+    :root{--bg:#07111f;--panel:#0d1b2d;--panel2:#11243a;--text:#e7eef8;--muted:#aab9cc;--line:#29405a;--cyan:#42d3ff;--green:#56d98b;--amber:#ffca68;--red:#ff7b83;--blue:#7ba7ff}
+    *{box-sizing:border-box}html{scroll-behavior:smooth}
+    body{margin:0;color:var(--text);background:radial-gradient(circle at 10% 0,rgba(66,211,255,.11),transparent 28rem),radial-gradient(circle at 100% 12%,rgba(123,167,255,.1),transparent 32rem),var(--bg);font:15px/1.68 "Segoe UI","Malgun Gothic",sans-serif}
+    a{color:var(--cyan);text-decoration:none}a:hover{text-decoration:underline}
+    code{padding:.15rem .35rem;border:1px solid rgba(66,211,255,.18);border-radius:5px;color:#c9f3ff;background:rgba(66,211,255,.08);font-family:Consolas,monospace;overflow-wrap:anywhere}
+    header{padding:64px max(24px,calc((100vw - 1120px)/2)) 48px;border-bottom:1px solid var(--line)}
+    .eyebrow{color:var(--cyan);font-size:.78rem;font-weight:800;letter-spacing:.18em;text-transform:uppercase}
+    h1{max-width:900px;margin:10px 0 14px;font-size:clamp(2rem,5vw,4.1rem);line-height:1.08;letter-spacing:-.045em}
+    .lead{max-width:860px;color:var(--muted);font-size:1.08rem}.meta{display:flex;flex-wrap:wrap;gap:9px;margin-top:24px}
+    .chip{padding:7px 11px;border:1px solid var(--line);border-radius:999px;color:#d8e5f5;background:rgba(13,27,45,.78);font-size:.82rem}
+    main{display:grid;grid-template-columns:230px minmax(0,1fr);gap:34px;max-width:1170px;margin:0 auto;padding:38px 24px 80px}
+    nav{position:sticky;top:22px;align-self:start;padding:18px;border:1px solid var(--line);border-radius:14px;background:rgba(13,27,45,.86)}
+    nav strong{display:block;margin-bottom:9px}nav a{display:block;padding:5px 0;color:var(--muted);font-size:.88rem}
+    section{scroll-margin-top:20px;margin-bottom:34px}h2{margin:0 0 14px;padding-bottom:10px;border-bottom:1px solid var(--line);font-size:1.65rem;letter-spacing:-.02em}
+    h3{margin:20px 0 8px;color:#dce9fa;font-size:1.08rem}p{margin:8px 0}ul,ol{padding-left:23px}li+li{margin-top:5px}
+    .card,.callout{border:1px solid var(--line);border-radius:14px;background:linear-gradient(180deg,rgba(17,36,58,.94),rgba(13,27,45,.94))}
+    .card{padding:20px}.callout{padding:16px 18px;margin:15px 0;border-left:4px solid var(--cyan)}
+    .warning{border-left-color:var(--amber)}.danger{border-left-color:var(--red)}.success{border-left-color:var(--green)}
+    .grid2,.grid3{display:grid;gap:14px}.grid2{grid-template-columns:repeat(2,minmax(0,1fr))}.grid3{grid-template-columns:repeat(3,minmax(0,1fr))}
+    .metric{padding:18px;border:1px solid var(--line);border-radius:13px;background:rgba(17,36,58,.78)}
+    .metric b{display:block;color:var(--cyan);font-size:1.7rem}.metric span{color:var(--muted);font-size:.82rem}
+    .flow{display:grid;gap:8px;margin:18px 0;counter-reset:s}.step{position:relative;padding:15px 16px 15px 54px;border:1px solid var(--line);border-radius:10px;background:rgba(17,36,58,.68)}
+    .step:before{counter-increment:s;content:counter(s);position:absolute;left:15px;top:14px;width:25px;height:25px;display:grid;place-items:center;border-radius:50%;color:#05101c;background:var(--cyan);font-weight:900}
+    table{width:100%;margin:14px 0;border-collapse:collapse;font-size:.9rem}th,td{padding:10px 11px;border:1px solid var(--line);vertical-align:top;text-align:left}
+    th{color:#d8e8fa;background:rgba(66,211,255,.09)}tr:nth-child(even) td{background:rgba(255,255,255,.018)}
+    .tag{display:inline-block;padding:2px 7px;border-radius:999px;font-size:.75rem;font-weight:800}.good{color:#06160d;background:var(--green)}.watch{color:#251700;background:var(--amber)}.risk{color:#2a0609;background:var(--red)}
+    .muted{color:var(--muted)}details{margin:10px 0;border:1px solid var(--line);border-radius:10px;background:rgba(13,27,45,.7)}
+    summary{padding:13px 15px;cursor:pointer;font-weight:700}details>div{padding:0 15px 15px}
+    footer{max-width:1170px;margin:0 auto;padding:24px 24px 50px;border-top:1px solid var(--line);color:var(--muted);font-size:.84rem}
+    @media(max-width:850px){main{grid-template-columns:1fr}nav{position:static}.grid2,.grid3{grid-template-columns:1fr}}
+    @media print{body{background:#fff;color:#18202a}main{display:block}nav{display:none}.card,.metric,.callout,details{break-inside:avoid;background:#fff}a{color:#076f91}.muted{color:#52606e}}
+  </style>
+</head>
+<body>
+<header>
+  <div class="eyebrow">ArduPilot source audit</div>
+  <h1>AC_AutoTune<br>코드 분석 보고서</h1>
+  <p class="lead">멀티콥터와 헬리콥터의 자세·각속도 PID 계수를 실비행 자극으로 조정하는 공통 상태기계, 차량별 시험 알고리즘, 안전 복귀, 저장 정책 및 제어기 연동을 소스 수준에서 분석한 보고서입니다.</p>
+  <div class="meta">
+    <span class="chip">분석 일시: 2026-12-23</span>
+    <span class="chip">대상: ArduPilot master</span>
+    <span class="chip">Commit: 216d3b6469</span>
+    <span class="chip">범위: libraries/AC_AutoTune</span>
+  </div>
+</header>
+<main>
+  <nav aria-label="목차">
+    <strong>목차</strong>
+    <a href="#summary">1. 핵심 요약</a><a href="#scope">2. 범위와 구조</a><a href="#architecture">3. 아키텍처</a>
+    <a href="#state">4. 상태기계</a><a href="#cycle">5. 튜닝 흐름</a><a href="#multi">6. 멀티콥터</a>
+    <a href="#heli">7. 헬리콥터</a><a href="#safety">8. 안전·복귀</a><a href="#integration">9. 외부 연동</a>
+    <a href="#review">10. 검토 포인트</a><a href="#verification">11. 검증 계획</a><a href="#sources">12. 소스 증적</a>
+  </nav>
+  <div>
+    <section id="summary">
+      <h2>1. 핵심 요약</h2>
+      <div class="grid3">
+        <div class="metric"><b>9</b><span>핵심 소스 파일</span></div>
+        <div class="metric"><b>4,947</b><span>분석 대상 코드 줄</span></div>
+        <div class="metric"><b>≥100 Hz</b><span>권장 공통 run() 호출</span></div>
+      </div>
+      <div class="callout success"><b>핵심 결론.</b> 공통 클래스가 튜닝·검증·실패 상태와 조종사 우선권을 관리하고, <code>Multi</code>와 <code>Heli</code> 하위 클래스가 자극 방법과 이득 갱신 수학을 분리한다. 계수 백업/복원, 보수적 중간 이득, 시험 제한값, GCS 알림, 로그가 구조적으로 분리되어 있다.</div>
+      <ul>
+        <li><b>멀티콥터:</b> 짧은 rate/angle twitch를 반복하며 응답 극값과 반동을 측정해 <code>P</code>/<code>D</code>를 조정한다.</li>
+        <li><b>헬리콥터:</b> dwell 및 chirp sweep로 gain/phase를 식별해 FF, P, D, angle P와 최대 허용 이득을 계산한다.</li>
+        <li><b>안전 핵심:</b> 조종사 입력이 감지되면 원래 이득으로 즉시 전환하고, 0.5초 이상 스틱이 중립이면 자동 시험을 다시 시작한다.</li>
+        <li><b>저장 시점:</b> 디스암 시 튜닝 완료 또는 튜닝 이득 검증 중이었다는 조건을 충족해야 영구 저장한다.</li>
+      </ul>
+    </section>
+
+    <section id="scope">
+      <h2>2. 범위와 구조</h2>
+      <div class="grid2">
+        <div class="card"><h3>공통 프레임워크</h3><p><code>AC_AutoTune.cpp/.h</code>는 시험 상태, 축 이동, 조종사 개입, 레벨링, GCS 상태, 원본/시험/튜닝 이득 전환을 담당한다.</p></div>
+        <div class="card"><h3>차량별 구현</h3><p><code>AC_AutoTune_Multi</code>는 twitch 기반이고, <code>AC_AutoTune_Heli</code>는 주파수응답 기반이다. 두 구현은 동일한 추상 계약을 충족한다.</p></div>
+        <div class="card"><h3>주파수응답 계산기</h3><p><code>AC_AutoTune_FreqResp</code>는 dwell/sweep 입력의 피크와 시간을 추적하여 gain, phase, 최대 가속도를 산출한다.</p></div>
+        <div class="card"><h3>컴파일 옵션</h3><p><code>AC_AUTOTUNE_ENABLED</code>가 기본값 1이다. 대상 보드에서 비활성화하면 전체 구현이 조건부 컴파일에서 제외된다.</p></div>
+      </div>
+      <table><thead><tr><th>파일</th><th>줄</th><th>책임</th></tr></thead><tbody>
+        <tr><td>AC_AutoTune.cpp/.h</td><td>1,170</td><td>추상 클래스, 상태기계, 조종 흐름</td></tr>
+        <tr><td>AC_AutoTune_Multi.cpp/.h</td><td>1,552</td><td>멀티로터 twitch 시험과 P/D 조정</td></tr>
+        <tr><td>AC_AutoTune_Heli.cpp/.h</td><td>2,071</td><td>헬리 dwell/sweep 및 주파수응답 조정</td></tr>
+        <tr><td>AC_AutoTune_FreqResp.cpp/.h</td><td>500</td><td>gain/phase/peak 계산 보조 객체</td></tr>
+      </tbody></table>
+    </section>
+
+    <section id="architecture">
+      <h2>3. 아키텍처</h2>
+      <div class="flow">
+        <div class="step"><b>비행 모드 래퍼</b><br>ArduCopter/QuadPlane가 원시 파일럿 명령, 고도 변화 명령, 로그 훅을 제공한다.</div>
+        <div class="step"><b>AC_AutoTune 공통 제어</b><br>진입, 조종사 우선권, 축·시험 순서, 레벨 복귀, 완료/중단을 관리한다.</div>
+        <div class="step"><b>차량별 시험 엔진</b><br>Multi는 시간영역 twitch, Heli는 주파수영역 dwell/sweep을 실행한다.</div>
+        <div class="step"><b>자세 제어기</b><br>시험 이득을 적용한 뒤 <code>AC_AttitudeControl</code>에 rate/angle 목표를 공급한다.</div>
+        <div class="step"><b>관측 계층</b><br>GCS 메시지와 AP_Logger 레코드로 상태, 반응, 계산 이득과 최종 결과를 남긴다.</div>
+      </div>
+      <div class="callout"><b>의존성 경계:</b> 공통 계층은 “언제 시험할지”와 “어떤 이득 세트를 로드할지”를 결정하고, 하위 클래스는 “어떻게 자극하고 계산할지”를 결정한다. 이는 시험 전략을 바꾸면서 안전 상태기계를 재사용할 수 있게 한다.</div>
+    </section>
+
+    <section id="state">
+      <h2>4. 상태기계</h2>
+      <table><thead><tr><th>상태</th><th>의미</th><th>주요 동작</th></tr></thead><tbody>
+        <tr><td><code>UNINITIALISED</code></td><td>아직 시작 전</td><td>원본 이득 백업 후 TUNING 진입</td></tr>
+        <tr><td><code>TUNING</code></td><td>활성 조정</td><td>레벨링 → 시험 → 이득 갱신 반복</td></tr>
+        <tr><td><code>FINISHED</code></td><td>계산 완료</td><td>통상 원본 이득으로 비행, 검증 선택 가능</td></tr>
+        <tr><td><code>FAILED</code></td><td>시험 실패</td><td>원본 이득 사용, 재시작 가능</td></tr>
+        <tr><td><code>VALIDATING</code></td><td>조종사 평가</td><td>튜닝 이득을 로드해 파일럿이 비행</td></tr>
+      </tbody></table>
+      <h3>시험 하위 단계</h3>
+      <p><code>WAITING_FOR_LEVEL</code>은 레벨 기준을 만족할 때까지 대기하고, <code>EXECUTING_TEST</code>는 자극을 인가하며, <code>UPDATE_GAINS</code>는 측정값을 다음 이득으로 변환한다. <code>ABORT</code>는 보수적 이득으로 돌아가 재시도할 수 있는 복귀 경로다.</p>
+      <div class="callout warning"><b>상태 일관성 주의:</b> <code>stop()</code>은 이득과 알림은 복원하지만 기존 mode는 종료 원인 추적을 위해 유지한다. 이후 호출자는 비행 모드를 반드시 변경해야 한다.</div>
+    </section>
+
+    <section id="cycle">
+      <h2>5. 튜닝 흐름</h2>
+      <ol>
+        <li><b>진입:</b> 모터가 armed인지 확인하고 위치 제어기 제한값과 AHRS/제어기 참조를 초기화한다.</li>
+        <li><b>백업:</b> 기존 rate P/I/D, angle P, FF 및 차량별 제한값을 원본 세트로 보존한다.</li>
+        <li><b>레벨링:</b> Plane은 5°/10°/s, 그 외는 2.5°/5°/s 수준을 기준으로 250 ms 안정화를 요구한다.</li>
+        <li><b>시험:</b> 선택 축과 방향으로 자극하고 각도·각속도·시간·응답 극값을 수집한다.</li>
+        <li><b>판정:</b> 목표 달성, overshoot/bounce, 위상/게인, timeout, 제한 각도를 판단한다.</li>
+        <li><b>갱신:</b> 현재 TuneType에 맞게 P/D/FF/angle gain 또는 다음 시험 주파수를 변경한다.</li>
+        <li><b>축 이동:</b> 성공 횟수와 튠 시퀀스를 확인해 다음 단계 또는 다음 축으로 이동한다.</li>
+        <li><b>완료·검증·저장:</b> 원본 이득으로 돌아온 후 조종사 시험을 허용하고, 디스암 시 조건에 따라 저장한다.</li>
+      </ol>
+      <table><thead><tr><th>타이머</th><th>역할</th></tr></thead><tbody>
+        <tr><td>500 ms</td><td>조종사 스틱 중립 후 자동 시험 재개 허용</td></tr>
+        <tr><td>250 ms</td><td>다음 시험 전 최소 레벨 유지</td></tr>
+        <tr><td>2 s</td><td>레벨 대기 기준 완화의 기준 시간</td></tr>
+        <tr><td>20 s</td><td>yaw slew가 레벨 timeout을 연장할 수 있는 최대 시간</td></tr>
+      </tbody></table>
+    </section>
+
+    <section id="multi">
+      <h2>6. 멀티콥터 구현</h2>
+      <p>멀티콥터 경로는 <code>AC_AutoTune_Multi</code>로 구현되며, 시험 순서는 <code>RATE_D_UP → RATE_D_DOWN → RATE_P_UP → ANGLE_P_DOWN → ANGLE_P_UP → COMPLETE</code>이다.</p>
+      <div class="grid2">
+        <div class="card"><h3>시험 신호</h3><p>rate 또는 angle 목표로 짧은 twitch를 넣고 최대/최소 각속도, 각도, 평균 가속도를 측정한다. 측정 반대방향 반동은 D 과소/과다의 신호로 사용된다.</p></div>
+        <div class="card"><h3>이득 갱신</h3><p>이상적인 목표 접근과 허용 반동 사이에서 P/D를 비율로 증감한다. P 증가 시 과도 반동이면 D를 낮추거나 최소 D에서 실패를 선언한다.</p></div>
+      </div>
+      <h3>주요 파라미터</h3>
+      <ul>
+        <li><code>AUTOTUNE_AXES</code>: roll/pitch/yaw/yaw-D 축 비트마스크</li>
+        <li><code>AUTOTUNE_AGGR</code>: 반동 허용과 튜닝 공격성</li>
+        <li><code>AUTOTUNE_MIN_D</code>: 감소를 허용하는 최소 D</li>
+        <li><code>AUTOTUNE_GN_BKOF</code>: 선정 이득에 적용하는 안정성 백오프</li>
+      </ul>
+      <div class="callout danger"><b>운용 위험:</b> 전체 튜닝 품질은 현재 기체 진동, 저주파 노이즈, motor/ESC 지연과 <code>aggressiveness</code> 설정의 조합에 민감하다. SITL에서 알고리즘만 통과한 뒤 실기체 적용 가능한 것으로 간주하면 안 된다.</div>
+    </section>
+
+    <section id="heli">
+      <h2>7. 헬리콥터 구현</h2>
+      <p>헬리콥터 구현은 모터 입력과 목표 입력에 대한 주파수응답을 각각 추적한다. dwell에서 안정된 진폭과 위상을 찾고, sweep/chirp에서 180°, 270° 위상 및 최대 응답 이득을 식별한다.</p>
+      <table><thead><tr><th>요소</th><th>동작</th><th>목적</th></tr></thead><tbody>
+        <tr><td><code>FreqResp</code></td><td>피크 시점·진폭 버퍼와 명령/측정 신호 비교</td><td>gain·phase 계산</td></tr>
+        <tr><td><code>RATE_FF_UP</code></td><td>목표 rate 추종이 충족될 때까지 FF 증가</td><td>추종 지연 보정</td></tr>
+        <tr><td><code>MAX_GAINS</code></td><td>주파수 증가와 응답 제한으로 최대 P/D 식별</td><td>안정성 경계 정의</td></tr>
+        <tr><td><code>RATE_P/D_UP</code></td><td>최대 허용 response gain 안에서 P/D 선정</td><td>속도 루프 성형</td></tr>
+        <tr><td><code>TUNE_CHECK</code></td><td>최종 이득으로 frequency sweep 재검증</td><td>최종 동특성 확인</td></tr>
+      </tbody></table>
+      <div class="callout warning"><b>특이점:</b> 헬리 경로는 주파수, dwell 길이, settle time, rate/acceleration 제한, 최대 응답 이득 등 별도 파라미터가 많아 기체 설정과 센서 노이즈 품질 검증이 특히 중요하다.</div>
+    </section>
+
+    <section id="safety">
+      <h2>8. 안전 및 원본 이득 복귀</h2>
+      <table><thead><tr><th>트리거</th><th>대응</th><th>평가</th></tr></thead><tbody>
+        <tr><td>조종사 roll/pitch/yaw/climb 입력</td><td>원본 이득 즉시 로드, 시험 일시정지</td><td><span class="tag good">적절</span></td></tr>
+        <tr><td>disarmed/interlock 없음</td><td>ground idle, throttle 0, 수직 제어 이완</td><td><span class="tag good">적절</span></td></tr>
+        <tr><td>시험 timeout/각도 제한</td><td>ABORT 및 보수적 이득으로 레벨링</td><td><span class="tag good">다층 방어</span></td></tr>
+        <tr><td>레벨 획득 실패</td><td>기준 점진 완화, 최대 실패 시 경고/시험 실패</td><td><span class="tag watch">관측 필요</span></td></tr>
+        <tr><td>모드 종료</td><td>원본 이득 로드, STOP 이벤트/GCS 발신</td><td><span class="tag good">명시적</span></td></tr>
+        <tr><td>튜닝 완료 후 검증</td><td>스위치로 original/tuned를 교대</td><td><span class="tag watch">조종사 책임</span></td></tr>
+      </tbody></table>
+      <div class="callout danger"><b>비행 전 필수:</b> 안전한 고도와 공간, 정상 failsafe, 정확한 축/모터 방향, 낮은 초기 이득, 로그 저장 확인, 수동 모드 전환 경로, 원본 이득 백업을 확인해야 한다. AutoTune 자체를 항공기 안전성 검증 수단으로 단독 사용하면 안 된다.</div>
+    </section>
+
+    <section id="integration">
+      <h2>9. 외부 연동</h2>
+      <div class="grid2">
+        <div class="card"><h3>ArduCopter</h3><p>기체가 헬리면 <code>AC_AutoTune_Heli</code>, 그 외에는 <code>AC_AutoTune_Multi</code>를 상속한 <code>AutoTune</code> 래퍼를 사용한다. 모드 진입 조건, climb-rate, RC attitude 입력, 로그 데이터를 제공한다.</p></div>
+        <div class="card"><h3>ArduPlane QuadPlane</h3><p><code>QAutoTune</code>이 멀티콥터 구현을 상속하고 QAUTOTUNE 빌드 조건 아래에서 RC AUX 및 MAVLink 명령과 연결된다.</p></div>
+        <div class="card"><h3>GCS</h3><p>시작·중단·성공·실패·저장·시험 이벤트와 현재 step/tune type을 MAVLink text로 알린다. 최종 이득은 사용자가 식별 가능한 축 문자열로 보고된다.</p></div>
+        <div class="card"><h3>로깅</h3><p>멀티는 ATUN/ATDE 계열 요약·세부 시간 이력, 헬리는 추가 sweep 기록을 남긴다. 빌드에서 로깅이 꺼지면 관련 메서드가 컴파일되지 않는다.</p></div>
+      </div>
+    </section>
+
+    <section id="review">
+      <h2>10. 코드 검토 포인트</h2>
+      <table><thead><tr><th>대상</th><th>관찰</th><th>권고</th></tr></thead><tbody>
+        <tr><td>동시성</td><td>run()은 scheduler 주기로 호출되는 단일 상태 객체 가정</td><td>호출 주기·재진입 없음과 상태 변경 ownership을 호출자에서 테스트</td></tr>
+        <tr><td>타이밍</td><td>실시간 ms 차이를 직접 활용하며 코드는 ≥100 Hz를 요구</td><td>scheduler 과부하, loop jitter 시 timeout/log에 계측 플래그 추가</td></tr>
+        <tr><td>차량 추상화</td><td>공통 베이스는 가상 함수 수가 많고 차량별 예외가 다수</td><td>계약 테스트로 모든 override의 원본/시험/튜닝 이득 일관성 검증</td></tr>
+        <tr><td>실험 파라미터</td><td>스케일 제한, 튜닝 공격성, 센서/기체 응답에 민감</td><td>변경 전후 로그 리플레이와 단위 시험용 합성 응답 모델 사용</td></tr>
+        <tr><td>저장 정책</td><td>디스암 시 조건을 만족하면 EEPROM에 반영</td><td>저장 직전/후 이득 fingerprint와 사용자 확인 메시지 보존</td></tr>
+      </tbody></table>
+    </section>
+
+    <section id="verification">
+      <h2>11. 검증 계획</h2>
+      <details open><summary>정적·단위 검증</summary><div><ol><li><code>AC_AUTOTUNE_ENABLED</code> ON/OFF 빌드 확인.</li><li>tune sequence와 축 bitmask 경계값 테스트.</li><li>모든 GainType 전환에서 non-finite/상한/하한 이득 차단 확인.</li><li>조종사 개입, disarm, abort, stop, resume의 상태/이득 불변식 테스트.</li></ol></div></details>
+      <details><summary>SITL 시나리오</summary><div><ol><li>각 축을 단독 선택해 시퀀스 완료와 timeout을 확인.</li><li>시험 중 RC override 후 원본 이득 복귀 시간을 측정.</li><li>고도 입력, yaw slew, position loss 조합에서 level timeout을 검증.</li><li>로그 목표/측정/새 이득을 재생하여 결정론적으로 계산한다.</li></ol></div></details>
+      <details><summary>실기체 승인 조건</summary><div><ul><li>원본 이득 백업과 수동 복귀 절차 확인</li><li>진동/필터 및 actuator saturation 사전 검토</li><li>낮은 aggressiveness로 제한 구역 외곽 시험</li><li>완료 이득 사용 전 원본/튜닝 교대 검증</li><li>ATUN 계열 로그와 GCS 결과를 보존</li></ul></div></details>
+    </section>
+
+    <section id="sources">
+      <h2>12. 소스 증적</h2>
+      <p class="muted">모든 링크는 분석 기준 커밋 <code>216d3b646955...</code>에 고정되어 있습니다.</p>
+      <ul>
+        <li><a href="https://github.com/ArduPilot/ardupilot/blob/216d3b6469/libraries/AC_AutoTune/AC_AutoTune.cpp#L32">초기화 및 모터/제어기 준비</a></li>
+        <li><a href="https://github.com/ArduPilot/ardupilot/blob/216d3b6469/libraries/AC_AutoTune/AC_AutoTune.cpp#L136">디스암 저장 정책</a></li>
+        <li><a href="https://github.com/ArduPilot/ardupilot/blob/216d3b6469/libraries/AC_AutoTune/AC_AutoTune.cpp#L231">메인 run()과 조종사 override</a></li>
+        <li><a href="https://github.com/ArduPilot/ardupilot/blob/216d3b6469/libraries/AC_AutoTune/AC_AutoTune.cpp#L392">자세 제어 상태 단계</a></li>
+        <li><a href="https://github.com/ArduPilot/ardupilot/blob/216d3b6469/libraries/AC_AutoTune/AC_AutoTune.cpp#L797">튜닝 시퀀스 진행</a></li>
+        <li><a href="https://github.com/ArduPilot/ardupilot/blob/216d3b6469/libraries/AC_AutoTune/AC_AutoTune_Multi.cpp#L154">멀티콥터 twitch 초기화</a></li>
+        <li><a href="https://github.com/ArduPilot/ardupilot/blob/216d3b6469/libraries/AC_AutoTune/AC_AutoTune_Multi.cpp#L686">멀티콥터 rate/angle 반응 측정</a></li>
+        <li><a href="https://github.com/ArduPilot/ardupilot/blob/216d3b6469/libraries/AC_AutoTune/AC_AutoTune_Multi.cpp#L817">멀티콥터 이득 갱신</a></li>
+        <li><a href="https://github.com/ArduPilot/ardupilot/blob/216d3b6469/libraries/AC_AutoTune/AC_AutoTune_Heli.cpp#L737">헬리 dwell 초기화</a></li>
+        <li><a href="https://github.com/ArduPilot/ardupilot/blob/216d3b6469/libraries/AC_AutoTune/AC_AutoTune_Heli.cpp#L792">헬리 dwell 실행</a></li>
+        <li><a href="https://github.com/ArduPilot/ardupilot/blob/216d3b6469/libraries/AC_AutoTune/AC_AutoTune_Heli.cpp#L1130">최대 이득 식별</a></li>
+        <li><a href="https://github.com/ArduPilot/ardupilot/blob/216d3b6469/libraries/AC_AutoTune/AC_AutoTune_FreqResp.cpp">주파수응답 계산 구현</a></li>
+        <li><a href="https://github.com/ArduPilot/ardupilot/tree/216d3b6469/libraries/AC_AutoTune">AC_AutoTune 디렉터리 전체</a></li>
+      </ul>
+    </section>
+  </div>
+</main>
+<footer>이 문서는 정적 소스 분석 결과이며, 실기체 안전성 인증이나 제조사 운용 권고를 대체하지 않습니다. 기준 저장소: ArduPilot upstream, commit 216d3b6469.</footer>
+</body>
+</html>
